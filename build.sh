@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -euo pipefail
 cd "${0:A:h}"
-VERSION=0.2.3
+VERSION=0.2.4
 APP="build/Mac Cleaner.app"
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/MacCleanerBar"
@@ -41,10 +41,10 @@ xattr -cr "$APP"
 SCRIPTS=( "$APP/Contents/Resources/mac-cleaner" "$APP/Contents/Resources/askpass" )
 if [[ -n $IDENTITY ]]; then
   codesign --force --options runtime --timestamp --sign "$IDENTITY" $SCRIPTS
-  codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
+  codesign --force --options runtime --timestamp --entitlements Resources/MacCleaner.entitlements --sign "$IDENTITY" "$APP"
 else
   codesign --force --sign - $SCRIPTS
-  codesign --force --sign - "$APP"
+  codesign --force --entitlements Resources/MacCleaner.entitlements --sign - "$APP"
 fi
 codesign --verify --strict "$APP"
 ditto -c -k --keepParent "$APP" "build/MacCleaner-$VERSION.zip"

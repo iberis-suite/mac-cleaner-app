@@ -282,6 +282,8 @@ enum L {
         "rpmValue": "%@ RPM",
         "locationWhy": "Pour afficher le nom du Wi-Fi, macOS exige l'accès à la localisation. Il ne sert à rien d'autre.",
         "allow": "Autoriser",
+        "locationDenied": "Localisation refusée : autorisez Mac Cleaner dans Réglages pour afficher le nom du Wi-Fi.",
+        "openSettings": "Réglages",
         "linkRate": "liaison %@ Mbit/s",
     ]
 
@@ -521,6 +523,8 @@ enum L {
         "rpmValue": "%@ RPM",
         "locationWhy": "To show the Wi-Fi name, macOS requires location access. It is used for nothing else.",
         "allow": "Allow",
+        "locationDenied": "Location denied: allow Mac Cleaner in Settings to show the Wi-Fi name.",
+        "openSettings": "Settings",
         "linkRate": "link %@ Mbit/s",
     ]
 }

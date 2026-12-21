@@ -86,7 +86,11 @@ final class NetworkMonitor: NSObject, ObservableObject, CLLocationManagerDelegat
     }
 
     var canAskLocation: Bool {
-        kind == .wifi && ssid == nil && locationStatus == .notDetermined && !locationAsked && Bundle.main.bundleURL.pathExtension == "app"
+        kind == .wifi && ssid == nil && (locationStatus == .notDetermined || locationDenied) && Bundle.main.bundleURL.pathExtension == "app"
+    }
+
+    var locationDenied: Bool {
+        locationStatus == .denied || locationStatus == .restricted
     }
 
     var title: String {
@@ -110,6 +114,13 @@ final class NetworkMonitor: NSObject, ObservableObject, CLLocationManagerDelegat
     func askLocation() {
         locationAsked = true
         UserDefaults.standard.set(true, forKey: "locationAsked")
+        if locationDenied {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices") {
+                NSWorkspace.shared.open(url)
+            }
+            return
+        }
+        NSApp.activate(ignoringOtherApps: true)
         location.requestWhenInUseAuthorization()
     }
 
@@ -339,10 +350,10 @@ struct NetworkCard: View {
             }
             if net.canAskLocation {
                 HStack(alignment: .top, spacing: 6) {
-                    Text(L.t("locationWhy")).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    Text(L.t(net.locationDenied ? "locationDenied" : "locationWhy")).font(.system(size: 10.5)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
-                    Button(L.t("allow")) { net.askLocation() }
+                    Button(L.t(net.locationDenied ? "openSettings" : "allow")) { net.askLocation() }
                         .buttonStyle(.plain).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.accent)
                 }
             }
