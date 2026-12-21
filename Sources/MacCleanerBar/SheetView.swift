@@ -447,6 +447,7 @@ struct PreviewSheet: View {
 
     private var title: String {
         switch model.phase {
+        case .previewReady("trash"): return L.t("trashAskAll")
         case .previewing, .previewReady: return "\(L.t("preview")) · \(L.t(command))"
         case .cleaning: return "\(L.t(command)) · \(L.t("running"))"
         case .cleaned: return L.t(command)
@@ -479,6 +480,8 @@ struct PreviewSheet: View {
             case .previewReady:
                 if let error = model.sheetError {
                     ErrorNote(summary: error, detail: ToolItem.humanLines(model.output))
+                } else if command == "trash" {
+                    trashCard
                 } else {
                     listCard
                     if !skipped.isEmpty { SkippedRow(items: skipped) }
@@ -498,6 +501,24 @@ struct PreviewSheet: View {
                 EmptyView()
             }
         }
+    }
+
+    @ViewBuilder
+    private var trashCard: some View {
+        if model.trashCount == 0 {
+            EmptyNote(text: L.t("trashEmpty")).themeCard()
+        } else {
+            SummaryCard(symbol: ItemStyle.command("trash"),
+                        title: model.trashCount.map { String(format: L.t("trashItems"), $0) } ?? L.t("trash"),
+                        subtitle: L.t("trashForever"))
+        }
+    }
+
+    private var totalText: String {
+        if command == "trash", model.trashCount != 0, model.estimates["trash"] == nil {
+            return model.estimating.contains("trash") ? L.t("estimating") : "\u{2014}"
+        }
+        return L.human(kb: model.sheetSelectedKB)
     }
 
     private func waiting(_ text: String) -> some View {
@@ -569,13 +590,13 @@ struct PreviewSheet: View {
         HStack(alignment: .bottom, spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
                 Text(L.t(checkable ? "selectedTotal" : "total")).font(.system(size: 11)).foregroundStyle(.secondary)
-                Text(L.human(kb: model.sheetSelectedKB))
+                Text(totalText)
                     .font(.system(size: 24, weight: .bold, design: .rounded)).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             Spacer()
             SecondaryButton(title: L.t("cancel")) { model.back() }
-            BlueButton(title: L.t("clean"), enabled: model.canClean, destructive: destructive) { model.clean() }
+            BlueButton(title: L.t(command == "trash" ? "emptyTrash" : "clean"), enabled: model.canClean, destructive: destructive) { model.clean() }
                 .keyboardShortcut(.defaultAction)
         }
     }

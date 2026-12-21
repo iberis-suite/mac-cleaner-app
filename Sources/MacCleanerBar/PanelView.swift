@@ -264,6 +264,26 @@ struct PanelView: View {
                 ))
                 .disabled(model.cliPath == nil)
                 Divider()
+                Menu(L.t("barShow")) {
+                    ForEach(BarItem.allCases, id: \.self) { item in
+                        Toggle(L.t(item.rawValue), isOn: Binding(
+                            get: { model.barItems.contains(item) },
+                            set: { model.setBarItem(item, on: $0) }
+                        ))
+                        .disabled(item == .battery && model.battery == nil)
+                    }
+                }
+                Picker(L.t("autoTrash"), selection: Binding(
+                    get: { model.autoTrashGB },
+                    set: { model.setAutoTrash($0) }
+                )) {
+                    ForEach(AutoTrash.choices, id: \.self) { gb in
+                        Text(gb == 0 ? L.t("never") : String(format: L.t("autoTrashOver"), "\(gb) \(L.gb)")).tag(gb)
+                    }
+                }
+                .pickerStyle(.menu)
+                .disabled(model.cliPath == nil)
+                Divider()
                 Button(L.t("quit")) { NSApplication.shared.terminate(nil) }
                     .keyboardShortcut("q")
             } label: {

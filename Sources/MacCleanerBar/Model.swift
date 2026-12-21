@@ -66,7 +66,7 @@ final class CLIRun {
     }
 
     @discardableResult
-    static func start(cli: String, args: [String], askpass: Bool = false, output: ((String) -> Void)? = nil,
+    static func start(cli: String, args: [String], askpass: Bool = false, extraEnv: [String: String] = [:], output: ((String) -> Void)? = nil,
                       line: ((String) -> Void)? = nil, completion: @escaping (String, Int32) -> Void) -> CLIRun {
         let run = CLIRun()
         if Demo.enabled {
@@ -91,7 +91,7 @@ final class CLIRun {
         let p = run.process
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
         p.arguments = [cli] + args
-        p.environment = environment(askpass: askpass)
+        p.environment = environment(askpass: askpass).merging(extraEnv) { $1 }
         p.standardInput = FileHandle.nullDevice
         let pipe = Pipe()
         p.standardOutput = pipe
@@ -193,6 +193,13 @@ final class Model: ObservableObject {
     @Published var activityExpanded: Bool
     var thermalState = ProcessInfo.processInfo.thermalState { willSet { live.objectWillChange.send() } }
 
+    @Published var barItems: Set<BarItem> = BarItem.load()
+    @Published var autoTrashGB: Int
+    @Published var autoEmptying = false
+    @Published var trashCount: Int?
+    var trashOverSince: Date?
+    private var barTimer: Timer?
+
     let cliPath: String?
     weak var panelWindow: NSWindow?
     var hotStreak = 0
@@ -224,6 +231,7 @@ final class Model: ObservableObject {
         d.register(defaults: ["alertsEnabled": true, "activityExpanded": false])
         alertsEnabled = d.bool(forKey: "alertsEnabled")
         activityExpanded = d.bool(forKey: "activityExpanded")
+        autoTrashGB = d.integer(forKey: AutoTrash.key)
         cliPath = Model.findCLI()
         launchAtLogin = SMAppService.mainApp.status == .enabled
         weeklyEnabled = WeeklyJob.isInstalled
@@ -255,16 +263,34 @@ final class Model: ObservableObject {
         }
         RunLoop.main.add(t, forMode: .common)
         timer = t
+        updateBarTimer()
+    }
+
+    func updateBarTimer() {
+        let needed = !Demo.enabled && !barItems.isDisjoint(with: [.memory, .heat, .battery])
+        guard needed else {
+            barTimer?.invalidate()
+            barTimer = nil
+            return
+        }
+        guard barTimer == nil else { return }
+        let t = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
+            Task { @MainActor in if let self, self.liveTimer == nil { self.sampleLive() } }
+        }
+        t.tolerance = 1
+        RunLoop.main.add(t, forMode: .common)
+        barTimer = t
     }
 
     private func tick() {
         if liveTimer == nil { refresh() }
         ticks += 1
         if ticks % 5 == 0 { checkAlerts() }
+        checkAutoTrash()
     }
 
     var busy: Bool {
-        if purging { return true }
+        if purging || autoEmptying { return true }
         switch phase {
         case .previewing, .cleaning: return true
         default: return false
@@ -604,11 +630,14 @@ final class Model: ObservableObject {
         estimatedAt["trash"] = Date()
         trashCheckedAt = Date()
         trashBytes = kb.map { Int64($0 * 1024) }
-        alertTrash(trashBytes)
+        if case .previewReady("trash") = phase { trashCount = Model.trashCount() }
         if trashPending {
             trashPending = false
             measureTrash()
+            return
         }
+        if !AutoTrash.exceeded(bytes: trashBytes, limitGB: autoTrashGB) { alertTrash(trashBytes) }
+        checkAutoTrash()
     }
 
     private func watchTrash() {
@@ -654,12 +683,14 @@ final class Model: ObservableObject {
         case .previewReady(let x), .previewing(let x): c = x
         default: return 0
         }
+        if c == "trash" { return trashCount == 0 ? 0 : estimates["trash"] ?? 0 }
         if !Model.selectable.contains(c) { return sheetItems.filter { $0.index > 0 }.reduce(0) { $0 + $1.kb } }
         return sheetItems.filter { $0.index > 0 && sheetSelected.contains($0.index) }.reduce(0) { $0 + $1.kb }
     }
 
     var canClean: Bool {
         guard case .previewReady(let c) = phase, sheetError == nil else { return false }
+        if c == "trash" { return trashCount != 0 }
         if Model.selectable.contains(c) { return !sheetSelected.isEmpty }
         return sheetItems.contains { $0.index > 0 }
     }
@@ -774,6 +805,11 @@ final class Model: ObservableObject {
         sheetError = nil
         result = nil
         previewGeneration += 1
+        if command == "trash" {
+            trashCount = Demo.enabled ? 3 : Model.trashCount()
+            phase = .previewReady(command)
+            return
+        }
         let gen = previewGeneration
         phase = .previewing(command)
         run([command, "--list"], live: false, line: { [weak self] l in
@@ -813,11 +849,11 @@ final class Model: ObservableObject {
         let chosen = Model.selectable.contains(command)
             ? sheetItems.filter { $0.index > 0 && sheetSelected.contains($0.index) }
             : sheetItems.filter { $0.index > 0 }
-        let estimate = chosen.reduce(0) { $0 + $1.kb }
+        let estimate = command == "trash" ? sheetSelectedKB : chosen.reduce(0) { $0 + $1.kb }
         let sections: [String]
         switch command {
         case "auto": sections = chosen.filter { $0.kb > 0 }.map(\.label)
-        case "trash": sections = [String(format: L.t("trashItems"), chosen.count)]
+        case "trash": sections = trashCount.map { [String(format: L.t("trashItems"), $0)] } ?? []
         case "temp":
             sections = [("tmp", "tempFiles"), ("clone", "appCopies")].compactMap { t, key in
                 let n = chosen.filter { $0.type == t }.count
@@ -827,7 +863,7 @@ final class Model: ObservableObject {
         }
         let before = Model.historyLines().count
         phase = .cleaning(command)
-        run(args, live: true) { [weak self] in
+        run(args, live: true, extraEnv: command == "trash" ? trashEnv : [:]) { [weak self] in
             guard let self else { return }
             let ok = self.exitStatus == 0
             let logged = Model.historyLines().dropFirst(before).filter { $0.action == Model.historyAction[command] }
@@ -909,7 +945,8 @@ final class Model: ObservableObject {
         result = nil
     }
 
-    private func run(_ args: [String], live: Bool, line: ((String) -> Void)? = nil, completion: @escaping () -> Void) {
+    private func run(_ args: [String], live: Bool, extraEnv: [String: String] = [:], line: ((String) -> Void)? = nil,
+                     completion: @escaping () -> Void) {
         output = ""
         exitStatus = 0
         guard let cli = cliPath else {
@@ -920,7 +957,7 @@ final class Model: ObservableObject {
         }
         runToken += 1
         let token = runToken
-        current = CLIRun.start(cli: cli, args: args, output: live ? { [weak self] text in
+        current = CLIRun.start(cli: cli, args: args, extraEnv: extraEnv, output: live ? { [weak self] text in
             guard let self, self.runToken == token else { return }
             self.output = text
         } : nil, line: line, completion: { [weak self] text, status in

@@ -161,7 +161,7 @@ extension Model {
             center.post(kind: "heat", title: L.t("alertHeatTitle"), body: body)
         }
         if let at = trashCheckedAt, Date().timeIntervalSince(at) < 1800 {
-            alertTrash(trashBytes)
+            if !AutoTrash.exceeded(bytes: trashBytes, limitGB: autoTrashGB) { alertTrash(trashBytes) }
             return
         }
         measureTrash()

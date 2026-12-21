@@ -331,6 +331,7 @@ enum Snapshots {
                 m.phase = .previewing(c)
             })
             s.append(panel("apercu-\(c)-liste") { m in
+                m.trashCount = 3
                 m.sheetItems = all
                 m.sheetSelected = Set(Model.defaultSelection(all).map(\.index))
                 m.phase = .previewReady(c)
@@ -348,7 +349,10 @@ enum Snapshots {
                 m.phase = .previewReady(c)
             })
         }
-        s.append(panel("apercu-trash-vide") { m in m.phase = .previewReady("trash") })
+        s.append(panel("apercu-trash-vide") { m in
+            m.trashCount = 0
+            m.phase = .previewReady("trash")
+        })
         s.append(window("fenetre-accueil") { _ in })
         for t in ["large", "downloads", "duplicates", "startup", "dev", "cachesAdv"] {
             let cmd = t == "cachesAdv" ? "caches" : t

@@ -474,7 +474,7 @@ final class StatusBadge: ObservableObject {
             level = l
             icon = model.statusIcon
         }
-        let t = model.freeLabel
+        let t = model.barText
         if t != text { text = t }
     }
 }
@@ -496,7 +496,7 @@ struct StatusLabel: View {
     var body: some View {
         HStack(spacing: 3) {
             Image(nsImage: badge.icon)
-            Text(badge.text)
+            if !badge.text.isEmpty { Text(badge.text) }
         }
     }
 }
