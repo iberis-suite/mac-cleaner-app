@@ -1,6 +1,6 @@
 cask "mac-cleaner-app" do
-  version "0.2.3"
-  sha256 "f131fd2c041b15b9083ff910b57c9f7e35d5de2180b448ee64bb4236a7a1255b"
+  version "0.2.4"
+  sha256 "e8e69c9cf5152dfd51e01c4145c79146456b91bd3b70a227fa88df32da8fe559"
 
   url "https://github.com/iberis-suite/mac-cleaner-app/releases/download/v#{version}/MacCleaner-#{version}.zip"
   name "Mac Cleaner"
